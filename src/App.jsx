@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ListView from "./ListView.jsx";
 import DetailView from "./DetailView.jsx";
 import { parseYear, isOutsideTime } from "./dates.js";
@@ -100,9 +100,37 @@ export default function App() {
     };
   }, []);
 
-  // Jumping between entries should start at the top of the new page.
+  const listScroll = useRef(0);
+
+  /* The app is a single page, so the browser/phone back button would leave
+     the site entirely. Every opened entry pushes a history entry (tagged with
+     how many entries deep it is), so back steps through the titles visited
+     and then returns to the list. */
   useEffect(() => {
-    window.scrollTo(0, 0);
+    // A reload keeps history.state but the app always starts on the list.
+    if (window.history.state?.selected) window.history.replaceState(null, "");
+    const onPop = (e) => setSelected(e.state?.selected ?? null);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const open = (id) => {
+    if (!window.history.state?.selected) listScroll.current = window.scrollY;
+    const depth = (window.history.state?.depth ?? 0) + 1;
+    window.history.pushState({ selected: id, depth }, "");
+    setSelected(id);
+  };
+
+  // "Back to list" skips every visited title in one go.
+  const backToList = () => {
+    const depth = window.history.state?.depth ?? 0;
+    if (depth > 0) window.history.go(-depth);
+    else setSelected(null);
+  };
+
+  // Entries start at the top; the list returns to where the user left it.
+  useEffect(() => {
+    window.scrollTo(0, selected ? 0 : listScroll.current);
   }, [selected]);
 
   if (error) {
@@ -126,15 +154,15 @@ export default function App() {
     <DetailView
       data={data}
       id={selected}
-      onBack={() => setSelected(null)}
-      onSelect={setSelected}
+      onBack={backToList}
+      onSelect={open}
     />
   ) : (
     <ListView
       data={data}
       filters={filters}
       onFiltersChange={setFilters}
-      onSelect={setSelected}
+      onSelect={open}
     />
   );
 }
